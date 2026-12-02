@@ -1,22 +1,8 @@
-import * as React from 'react'
-import {isEqual} from 'lodash';
 import {ScriptLoader} from "./script-loader";
+import {FastCommentsWidgetBase} from "./widget-base";
 
-enum LoadStatus {
-  Started,
-  ScriptLoaded,
-  Done,
-  Error
-}
-
-interface FastCommentsState {
-  status: LoadStatus,
-  widgetId: string | null
-}
-
-interface WidgetInstance {
-  destroy: Function,
-  update: Function
+interface ReviewsSummaryWidgetInstance {
+  close: Function
 }
 
 export interface FastCommentsReviewsSummaryWidgetProps {
@@ -28,107 +14,16 @@ export interface FastCommentsReviewsSummaryWidgetProps {
   region?: 'eu';
 }
 
-export class FastCommentsReviewsSummaryWidget extends React.Component<FastCommentsReviewsSummaryWidgetProps, FastCommentsState> {
+export class FastCommentsReviewsSummaryWidget extends FastCommentsWidgetBase<FastCommentsReviewsSummaryWidgetProps, ReviewsSummaryWidgetInstance> {
 
-  lastWidgetInstance: WidgetInstance | null;
   static widgetLoader: ScriptLoader = new ScriptLoader();
 
-  constructor(props: FastCommentsReviewsSummaryWidgetProps) {
-    super(props);
-    this.state = {
-      status: LoadStatus.Started,
-      widgetId: null,
-    };
-  }
-
-  componentDidMount() {
-    this.setState({
-      status: LoadStatus.Started,
-      widgetId: `fastcomments-rs-widget-${Math.random()}-${Date.now()}`
-    });
-    this.lastWidgetInstance = null;
-    return this.loadInstance();
-  }
-
-  shouldComponentUpdate(nextProps: FastCommentsReviewsSummaryWidgetProps) {
-    return !isEqual(this.props, nextProps);
-  }
-
-  componentDidUpdate() {
-    if (this.state.status === LoadStatus.ScriptLoaded) {
-      return this.reset();
-    } else {
-      return this.loadInstance();
-    }
-  }
-
-  async loadInstance() {
-    return new Promise<void>(async (resolve, reject) => {
-      switch (this.state.status) {
-        case LoadStatus.Started:
-          try {
-            // @ts-ignore
-            if (window && !window.FastCommentsReviewsSummaryWidget) {
-              const src = this.props.region === 'eu' ? 'https://cdn-eu.fastcomments.com/js/embed-reviews-summary.min.js' : 'https://cdn.fastcomments.com/js/embed-reviews-summary.min.js';
-              await FastCommentsReviewsSummaryWidget.widgetLoader.insertScript(src, 'fastcomments-rs-widget-script', window.document.body);
-            }
-            this.setState({
-              status: LoadStatus.ScriptLoaded
-            });
-            this.forceUpdate();
-            resolve();
-          } catch (e) {
-            console.error('FastComments Script Load Failure', e);
-            this.setState({
-              status: LoadStatus.Error
-            });
-            this.forceUpdate();
-            reject();
-          }
-          break;
-        case LoadStatus.ScriptLoaded:
-          this.instantiateWidget();
-          this.setState({
-            status: LoadStatus.Done
-          });
-          resolve();
-          break;
-        default:
-          resolve();
-          break;
-      }
-    });
-  }
-
-  reset() {
-    if (this.lastWidgetInstance) {
-      this.lastWidgetInstance.update({...this.props});
-    } else {
-      this.instantiateWidget();
-    }
-  }
-
-  instantiateWidget() {
-    if (this.state.widgetId) {
-      const element = document.getElementById(this.state.widgetId);
-      if (element) {
-        // @ts-ignore
-        window.FastCommentsReviewsSummaryWidget(element, {...this.props}, (error, newInstance) => {
-          if (error) {
-            console.error('FastComments Reviews Summary Load Failure', error);
-          } else {
-            this.lastWidgetInstance = newInstance;
-          }
-        });
-      }
-    }
-  }
-
-  render() {
-    return (<div>
-        {this.state.widgetId ? <div
-          id={this.state.widgetId}>{this.state.status === LoadStatus.Error ? 'Oh no! The reviews summary could not be loaded.' : ''}</div> : ''}
-      </div>
-    )
-  }
+  protected readonly definition = {
+    globalName: 'FastCommentsReviewsSummaryWidget',
+    scriptName: 'embed-reviews-summary',
+    scriptId: 'fastcomments-rs-widget-script',
+    idPrefix: 'fastcomments-rs-widget',
+    errorMessage: 'Oh no! The reviews summary could not be loaded.',
+    loader: FastCommentsReviewsSummaryWidget.widgetLoader
+  };
 }

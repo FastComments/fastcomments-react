@@ -1,21 +1,8 @@
-import * as React from 'react'
-import {isEqual} from 'lodash';
 import {FastCommentsCommentWidgetConfig} from "fastcomments-typescript";
 import {ScriptLoader} from "./script-loader";
+import {FastCommentsWidgetBase, WidgetConstructor} from "./widget-base";
 
-enum LoadStatus {
-  Started,
-  ScriptLoaded,
-  Done,
-  Error
-}
-
-interface FastCommentsState {
-  status: LoadStatus,
-  widgetId: string | null
-}
-
-interface WidgetInstance {
+interface UserActivityFeedWidgetInstance {
   destroy: Function,
   update: Function
 }
@@ -25,107 +12,31 @@ export interface FastCommentsUserActivityFeedWidgetProps extends FastCommentsCom
   userId: string;
 }
 
-export class FastCommentsUserActivityFeedWidget extends React.Component<FastCommentsUserActivityFeedWidgetProps, FastCommentsState> {
+export class FastCommentsUserActivityFeedWidget extends FastCommentsWidgetBase<FastCommentsUserActivityFeedWidgetProps, UserActivityFeedWidgetInstance> {
 
-  lastWidgetInstance: WidgetInstance | null;
   static widgetLoader: ScriptLoader = new ScriptLoader();
 
-  constructor(props: FastCommentsUserActivityFeedWidgetProps) {
-    super(props);
-    this.state = {
-      status: LoadStatus.Started,
-      widgetId: null,
-    };
+  protected readonly definition = {
+    globalName: 'FastCommentsUserActivity',
+    scriptName: 'embed-user-activity',
+    scriptId: 'fastcomments-widget-script',
+    idPrefix: 'fastcomments-widget',
+    errorMessage: 'Oh no! The comments section could not be loaded.',
+    loader: FastCommentsUserActivityFeedWidget.widgetLoader
+  };
+
+  protected createInstance(widgetConstructor: WidgetConstructor, element: HTMLElement) {
+    this.createInstanceWithCallback(widgetConstructor, element);
   }
 
-  componentDidMount() {
-    this.setState({
-      status: LoadStatus.Started,
-      widgetId: `fastcomments-widget-${Math.random()}-${Date.now()}`
-    });
-    this.lastWidgetInstance = null;
-    return this.loadInstance();
-  }
-
-  shouldComponentUpdate(nextProps: FastCommentsCommentWidgetConfig) {
-    return !isEqual(this.props, nextProps);
-  }
-
-  componentDidUpdate() {
-    if (this.state.status === LoadStatus.ScriptLoaded) {
-      return this.reset();
-    } else {
-      return this.loadInstance();
+  protected updateDarkMode() {
+    const instance = this.lastWidgetInstance!;
+    const updated = instance.update(this.getConfig());
+    if (updated === instance) {
+      return true;
     }
-  }
-
-  async loadInstance() {
-    return new Promise<void>(async (resolve, reject) => {
-      switch (this.state.status) {
-        case LoadStatus.Started:
-          try {
-            // @ts-ignore
-            if (window && !window.FastCommentsUserActivity) {
-              const src = this.props.region === 'eu' ? 'https://cdn-eu.fastcomments.com/js/embed-user-activity.min.js' : 'https://cdn.fastcomments.com/js/embed-user-activity.min.js';
-              await FastCommentsUserActivityFeedWidget.widgetLoader.insertScript(src, 'fastcomments-widget-script', window.document.body);
-            }
-            this.setState({
-              status: LoadStatus.ScriptLoaded
-            });
-            this.forceUpdate();
-            resolve();
-          } catch (e) {
-            console.error('FastComments Script Load Failure', e);
-            this.setState({
-              status: LoadStatus.Error
-            });
-            this.forceUpdate();
-            reject();
-          }
-          break;
-        case LoadStatus.ScriptLoaded:
-          this.instantiateWidget();
-          this.setState({
-            status: LoadStatus.Done
-          });
-          resolve();
-          break;
-        default:
-          resolve();
-          break;
-      }
-    });
-  }
-
-  reset() {
-    if (this.lastWidgetInstance) {
-      this.lastWidgetInstance.update({...this.props});
-    } else {
-      this.instantiateWidget();
-    }
-  }
-
-  instantiateWidget() {
-    if (this.state.widgetId) {
-      const element = document.getElementById(this.state.widgetId);
-      if (element) {
-        // @ts-ignore
-        window.FastCommentsUserActivity(element, {...this.props}, (error, newInstance) => {
-          if (error) {
-            console.error('FastComments User Activity Load Failure', error);
-          } else {
-            this.lastWidgetInstance = newInstance;
-          }
-        });
-      }
-    }
-  }
-
-  render() {
-    return (<div>
-        {this.state.widgetId ? <div
-          id={this.state.widgetId}>{this.state.status === LoadStatus.Error ? 'Oh no! The comments section could not be loaded.' : ''}</div> : ''}
-      </div>
-    )
+    // A replacement's own update() does not know about the activity feed config, so it can't be kept.
+    this.lastWidgetInstance = updated;
+    return false;
   }
 }

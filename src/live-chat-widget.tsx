@@ -1,120 +1,27 @@
-import * as React from 'react'
-import {isEqual} from 'lodash';
 import {FastCommentsLiveChatWidgetConfig} from "fastcomments-typescript";
 import {ScriptLoader} from "./script-loader";
+import {FastCommentsWidgetBase} from "./widget-base";
 
-enum LoadStatus {
-  Started,
-  ScriptLoaded,
-  Done,
-  Error
-}
-
-interface FastCommentsState {
-  status: LoadStatus,
-  widgetId: string | null
-}
-
-interface WidgetInstance {
+interface LiveChatWidgetInstance {
   destroy: Function,
   update: Function
 }
 
-export class FastCommentsLiveChatWidget extends React.Component<FastCommentsLiveChatWidgetConfig, FastCommentsState> {
+export class FastCommentsLiveChatWidget extends FastCommentsWidgetBase<FastCommentsLiveChatWidgetConfig, LiveChatWidgetInstance> {
 
-  lastWidgetInstance: WidgetInstance | null;
   static widgetLoader: ScriptLoader = new ScriptLoader();
 
-  constructor(props: FastCommentsLiveChatWidgetConfig) {
-    super(props);
-    this.state = {
-      status: LoadStatus.Started,
-      widgetId: null,
-    };
-  }
+  protected readonly definition = {
+    globalName: 'FastCommentsLiveChat',
+    scriptName: 'embed-live-chat',
+    scriptId: 'fastcomments-live-chat-script',
+    idPrefix: 'fastcomments-live-chat-widget',
+    errorMessage: 'Oh no! The comments section could not be loaded.',
+    loader: FastCommentsLiveChatWidget.widgetLoader
+  };
 
-  componentDidMount() {
-    this.setState({
-      status: LoadStatus.Started,
-      widgetId: `fastcomments-live-chat-widget-${Math.random()}-${Date.now()}`
-    });
-    this.lastWidgetInstance = null;
-    return this.loadInstance();
-  }
-
-  shouldComponentUpdate(nextProps: FastCommentsLiveChatWidgetConfig) {
-    return !isEqual(this.props, nextProps);
-  }
-
-  componentDidUpdate() {
-    if (this.state.status === LoadStatus.ScriptLoaded) {
-      return this.reset();
-    } else {
-      return this.loadInstance();
-    }
-  }
-
-  async loadInstance() {
-    return new Promise<void>(async (resolve, reject) => {
-      switch (this.state.status) {
-        case LoadStatus.Started:
-          try {
-            // @ts-ignore
-            if (window && !window.FastCommentsLiveChat) {
-              const src = this.props.region === 'eu' ? 'https://cdn-eu.fastcomments.com/js/embed-live-chat.min.js' : 'https://cdn.fastcomments.com/js/embed-live-chat.min.js';
-              await FastCommentsLiveChatWidget.widgetLoader.insertScript(src, 'fastcomments-live-chat-script', window.document.body);
-            }
-            this.setState({
-              status: LoadStatus.ScriptLoaded
-            });
-            this.forceUpdate();
-            resolve();
-          } catch (e) {
-            console.error('FastComments Script Load Failure', e);
-            this.setState({
-              status: LoadStatus.Error
-            });
-            this.forceUpdate();
-            reject();
-          }
-          break;
-        case LoadStatus.ScriptLoaded:
-          this.instantiateWidget();
-          this.setState({
-            status: LoadStatus.Done
-          });
-          resolve();
-          break;
-        default:
-          resolve();
-          break;
-      }
-    });
-  }
-
-  reset() {
-    if (this.lastWidgetInstance) {
-      this.lastWidgetInstance.update(this.props);
-    } else {
-      this.instantiateWidget();
-    }
-  }
-
-  instantiateWidget() {
-    if (this.state.widgetId) {
-      const element = document.getElementById(this.state.widgetId);
-      if (element) {
-        // @ts-ignore
-        this.lastWidgetInstance = window.FastCommentsLiveChat(element, this.props);
-      }
-    }
-  }
-
-  render() {
-    return (<div>
-        {this.state.widgetId ? <div
-          id={this.state.widgetId}>{this.state.status === LoadStatus.Error ? 'Oh no! The comments section could not be loaded.' : ''}</div> : ''}
-      </div>
-    )
+  protected updateDarkMode() {
+    this.lastWidgetInstance = this.lastWidgetInstance!.update(this.getConfig());
+    return true;
   }
 }

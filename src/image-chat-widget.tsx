@@ -1,22 +1,9 @@
-import * as React from 'react'
-import {isEqual, omit} from 'lodash';
 import {FastCommentsImageChatWidgetConfig} from "fastcomments-typescript";
 import {MutableRefObject} from "react";
 import {ScriptLoader} from "./script-loader";
+import {FastCommentsWidgetBase} from "./widget-base";
 
-enum LoadStatus {
-  Started,
-  ScriptLoaded,
-  Done,
-  Error
-}
-
-interface FastCommentsState {
-  status: LoadStatus,
-  widgetId: string | null
-}
-
-interface WidgetInstance {
+interface ImageChatWidgetInstance {
   destroy: Function,
   update: Function
 }
@@ -25,104 +12,20 @@ export interface FastCommentsImageChatWidgetConfigReact extends FastCommentsImag
   targetRef: MutableRefObject<any>;
 }
 
-export class FastCommentsImageChatWidget extends React.Component<FastCommentsImageChatWidgetConfigReact, FastCommentsState> {
+export class FastCommentsImageChatWidget extends FastCommentsWidgetBase<FastCommentsImageChatWidgetConfigReact, ImageChatWidgetInstance> {
 
-  lastWidgetInstance: WidgetInstance | null;
   static widgetLoader: ScriptLoader = new ScriptLoader();
 
-  constructor(props: FastCommentsImageChatWidgetConfigReact) {
-    super(props);
-    this.state = {
-      status: LoadStatus.Started,
-      widgetId: null,
-    };
-  }
+  protected readonly definition = {
+    globalName: 'FastCommentsImageChat',
+    scriptName: 'embed-image-chat',
+    scriptId: 'fastcomments-image-chat-script',
+    idPrefix: 'fastcomments-image-chat-widget',
+    errorMessage: 'Oh no! The comments section could not be loaded.',
+    loader: FastCommentsImageChatWidget.widgetLoader
+  };
 
-  componentDidMount() {
-    this.setState({
-      status: LoadStatus.Started,
-      widgetId: `fastcomments-image-chat-widget-${Math.random()}-${Date.now()}`
-    });
-    this.lastWidgetInstance = null;
-    return this.loadInstance();
-  }
-
-  shouldComponentUpdate(nextProps: FastCommentsImageChatWidgetConfigReact) {
-    return !isEqual(this.props, nextProps);
-  }
-
-  componentDidUpdate() {
-    if (this.state.status === LoadStatus.ScriptLoaded) {
-      return this.reset();
-    } else {
-      return this.loadInstance();
-    }
-  }
-
-  async loadInstance() {
-    return new Promise<void>(async (resolve, reject) => {
-      switch (this.state.status) {
-        case LoadStatus.Started:
-          try {
-            // @ts-ignore
-            if (window && !window.FastCommentsImageChat) {
-              const src = this.props.region === 'eu' ? 'https://cdn-eu.fastcomments.com/js/embed-image-chat.min.js' : 'https://cdn.fastcomments.com/js/embed-image-chat.min.js';
-              await FastCommentsImageChatWidget.widgetLoader.insertScript(src, 'fastcomments-image-chat-script', window.document.body);
-            }
-            this.setState({
-              status: LoadStatus.ScriptLoaded
-            });
-            this.forceUpdate();
-            resolve();
-          } catch (e) {
-            console.error('FastComments Script Load Failure', e);
-            this.setState({
-              status: LoadStatus.Error
-            });
-            this.forceUpdate();
-            reject();
-          }
-          break;
-        case LoadStatus.ScriptLoaded:
-          this.instantiateWidget();
-          this.setState({
-            status: LoadStatus.Done
-          });
-          resolve();
-          break;
-        default:
-          resolve();
-          break;
-      }
-    });
-  }
-
-  reset() {
-    if (this.lastWidgetInstance) {
-      this.lastWidgetInstance.update(this.props);
-    } else {
-      this.instantiateWidget();
-    }
-  }
-
-  instantiateWidget() {
-    if (this.state.widgetId) {
-      const element = this.props.targetRef;
-      if (element && element.current) {
-        const clonedProps = {
-          ...omit(this.props, 'targetRef')
-        };
-        // @ts-ignore
-        this.lastWidgetInstance = window.FastCommentsImageChat(element.current, clonedProps);
-      }
-    }
-  }
-
-  render() {
-    return (<div>
-        {this.state.widgetId ? <div
-          id={this.state.widgetId}>{this.state.status === LoadStatus.Error ? 'Oh no! The comments section could not be loaded.' : ''}</div> : ''}
-      </div>
-    )
+  protected getTargetElement() {
+    return this.props.targetRef && this.props.targetRef.current;
   }
 }

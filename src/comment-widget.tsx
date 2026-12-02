@@ -1,126 +1,33 @@
-import * as React from 'react'
-import {isEqual} from 'lodash';
 import {FastCommentsCommentWidgetConfig, FastCommentsSSOUserData} from "fastcomments-typescript";
 import {ScriptLoader} from "./script-loader";
-
-enum LoadStatus {
-  Started,
-  ScriptLoaded,
-  Done,
-  Error
-}
-
-interface FastCommentsState {
-  status: LoadStatus,
-  widgetId: string | null
-}
+import {FastCommentsWidgetBase} from "./widget-base";
 
 interface OpenProfileOptions {
   userId: string
 }
 
-interface WidgetInstance {
+interface CommentWidgetInstance {
   destroy: Function,
   update: Function,
   updateUser: (user: FastCommentsSSOUserData) => void,
   openProfile: (options: OpenProfileOptions) => void
 }
 
-export class FastCommentsCommentWidget extends React.Component<FastCommentsCommentWidgetConfig, FastCommentsState> {
+export class FastCommentsCommentWidget extends FastCommentsWidgetBase<FastCommentsCommentWidgetConfig, CommentWidgetInstance> {
 
-  lastWidgetInstance: WidgetInstance | null;
   static widgetLoader: ScriptLoader = new ScriptLoader();
 
-  constructor(props: FastCommentsCommentWidgetConfig) {
-    super(props);
-    this.state = {
-      status: LoadStatus.Started,
-      widgetId: null,
-    };
-  }
+  protected readonly definition = {
+    globalName: 'FastCommentsUI',
+    scriptName: 'embed-v2',
+    scriptId: 'fastcomments-widget-script',
+    idPrefix: 'fastcomments-widget',
+    errorMessage: 'Oh no! The comments section could not be loaded.',
+    loader: FastCommentsCommentWidget.widgetLoader
+  };
 
-  componentDidMount() {
-    this.setState({
-      status: LoadStatus.Started,
-      widgetId: `fastcomments-widget-${Math.random()}-${Date.now()}`
-    });
-    this.lastWidgetInstance = null;
-    return this.loadInstance();
-  }
-
-  shouldComponentUpdate(nextProps: FastCommentsCommentWidgetConfig) {
-    return !isEqual(this.props, nextProps);
-  }
-
-  componentDidUpdate() {
-    if (this.state.status === LoadStatus.ScriptLoaded) {
-      return this.reset();
-    } else {
-      return this.loadInstance();
-    }
-  }
-
-  async loadInstance() {
-    return new Promise<void>(async (resolve, reject) => {
-      switch (this.state.status) {
-        case LoadStatus.Started:
-          try {
-            // @ts-ignore
-            if (window && !window.FastCommentsUI) {
-              const src = this.props.region === 'eu' ? 'https://cdn-eu.fastcomments.com/js/embed-v2.min.js' : 'https://cdn.fastcomments.com/js/embed-v2.min.js';
-              await FastCommentsCommentWidget.widgetLoader.insertScript(src, 'fastcomments-widget-script', window.document.body);
-            }
-            this.setState({
-              status: LoadStatus.ScriptLoaded
-            });
-            this.forceUpdate();
-            resolve();
-          } catch (e) {
-            console.error('FastComments Script Load Failure', e);
-            this.setState({
-              status: LoadStatus.Error
-            });
-            this.forceUpdate();
-            reject();
-          }
-          break;
-        case LoadStatus.ScriptLoaded:
-          this.instantiateWidget();
-          this.setState({
-            status: LoadStatus.Done
-          });
-          resolve();
-          break;
-        default:
-          resolve();
-          break;
-      }
-    });
-  }
-
-  reset() {
-    if (this.lastWidgetInstance) {
-      this.lastWidgetInstance.update(this.props);
-    } else {
-      this.instantiateWidget();
-    }
-  }
-
-  instantiateWidget() {
-    if (this.state.widgetId) {
-      const element = document.getElementById(this.state.widgetId);
-      if (element) {
-        // @ts-ignore
-        this.lastWidgetInstance = window.FastCommentsUI(element, this.props);
-      }
-    }
-  }
-
-  render() {
-    return (<div>
-        {this.state.widgetId ? <div
-          id={this.state.widgetId}>{this.state.status === LoadStatus.Error ? 'Oh no! The comments section could not be loaded.' : ''}</div> : ''}
-      </div>
-    )
+  protected updateDarkMode() {
+    this.lastWidgetInstance = this.lastWidgetInstance!.update(this.getConfig());
+    return true;
   }
 }
