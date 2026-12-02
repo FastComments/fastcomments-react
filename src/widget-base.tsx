@@ -24,7 +24,10 @@ export interface WidgetDefinition {
   globalName: string,
   /** The script file name on the CDN, without the extension. **/
   scriptName: string,
-  /** Increase when an older script does not work with this wrapper, since browsers cache scripts for a week. **/
+  /**
+   * Increase when an older script does not work with this wrapper, since browsers cache scripts for a week.
+   * The CDN only refreshes the URLs listed in fastcomments-cdn-cache-invalidate, so add it there first.
+   **/
   scriptVersion?: number,
   scriptId: string,
   idPrefix: string,
