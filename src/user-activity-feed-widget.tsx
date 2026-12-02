@@ -26,7 +26,10 @@ export class FastCommentsUserActivityFeedWidget extends FastCommentsWidgetBase<F
   };
 
   protected createInstance(widgetConstructor: WidgetConstructor, element: HTMLElement) {
-    this.createInstanceWithCallback(widgetConstructor, element);
+    // Its own element for each attempt, since a late instance empties the element when it is destroyed.
+    const container = document.createElement('div');
+    element.replaceChildren(container);
+    this.createInstanceWithCallback(widgetConstructor, container);
   }
 
   protected updateDarkMode() {

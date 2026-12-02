@@ -1,5 +1,5 @@
 import * as React from 'react'
-import {isEqual, omit} from 'lodash';
+import {cloneDeep, isEqual, omit} from 'lodash';
 import {ScriptLoader} from "./script-loader";
 
 export enum LoadStatus {
@@ -38,7 +38,8 @@ export abstract class FastCommentsWidgetBase<P extends { region?: string }, I ex
 
   /** The props the current widget reflects. Null when there is no widget. **/
   private appliedProps: Readonly<P> | null = null;
-  private isCreating = false;
+  /** Identifies the last attempt to create an instance, since earlier ones can finish later, or never. **/
+  private lastAttempt: object | null = null;
   private isActive = false;
 
   protected abstract readonly definition: WidgetDefinition;
@@ -102,9 +103,6 @@ export abstract class FastCommentsWidgetBase<P extends { region?: string }, I ex
 
   /** Recreates the widget with the current props. **/
   reset() {
-    if (this.isCreating) {
-      return;
-    }
     this.destroyInstance();
     this.instantiateWidget();
   }
@@ -116,46 +114,39 @@ export abstract class FastCommentsWidgetBase<P extends { region?: string }, I ex
       return;
     }
     this.appliedProps = this.props;
-    this.isCreating = true;
-    try {
-      this.createInstance(widgetConstructor, element);
-    } catch (e) {
-      this.isCreating = false;
-      throw e;
-    }
+    this.createInstance(widgetConstructor, element);
   }
 
   protected getTargetElement(): HTMLElement | null {
     return this.state.widgetId ? document.getElementById(this.state.widgetId) : null;
   }
 
-  /** Always a new object, since the widgets write to their config and React freezes props. **/
+  /** Always a copy, since the widgets write to their config, including to nested objects like sso. **/
   protected getConfig(): object {
-    return omit(this.props, 'targetRef');
+    return cloneDeep(omit(this.props, 'targetRef'));
   }
 
   protected createInstance(widgetConstructor: WidgetConstructor, element: HTMLElement) {
-    this.setInstance(widgetConstructor(element, this.getConfig()));
+    this.lastWidgetInstance = (widgetConstructor(element, this.getConfig()) as I | null | undefined) || null;
   }
 
   /** For widgets that load something before they can be created. **/
   protected createInstanceWithCallback(widgetConstructor: WidgetConstructor, element: HTMLElement) {
-    widgetConstructor(element, this.getConfig(), (error, instance) => {
-      if (error) {
-        console.error('FastComments Widget Load Failure', this.definition.globalName, error);
+    const attempt = this.lastAttempt = {};
+    widgetConstructor(element, this.getConfig(), (error, result) => {
+      const instance = error ? null : result as I | null;
+      if (attempt !== this.lastAttempt) {
+        this.destroy(instance);
+      } else if (!this.isActive) {
+        this.appliedProps = null;
+        this.destroy(instance);
+      } else {
+        if (error) {
+          console.error('FastComments Widget Load Failure', this.definition.globalName, error);
+        }
+        this.lastWidgetInstance = instance;
       }
-      this.setInstance(error ? null : instance);
     });
-  }
-
-  private setInstance(instance: unknown) {
-    this.isCreating = false;
-    this.lastWidgetInstance = (instance as I | null | undefined) || null;
-    if (!this.isActive) {
-      this.destroyInstance();
-    } else {
-      this.applyProps(); // they may have changed while the instance was being created
-    }
   }
 
   /** Returns false if the widget has to be recreated. **/
@@ -165,7 +156,7 @@ export abstract class FastCommentsWidgetBase<P extends { region?: string }, I ex
 
   private applyProps() {
     const appliedProps = this.appliedProps;
-    if (this.isCreating || (appliedProps && isEqual(appliedProps, this.props))) {
+    if (appliedProps && isEqual(appliedProps, this.props)) {
       return;
     }
     if (appliedProps && this.lastWidgetInstance && isEqual(omit(appliedProps, 'hasDarkBackground'), omit(this.props, 'hasDarkBackground'))) {
@@ -186,9 +177,13 @@ export abstract class FastCommentsWidgetBase<P extends { region?: string }, I ex
     }
     this.lastWidgetInstance = null;
     this.appliedProps = null;
-    if (instance.destroy) {
+    this.destroy(instance);
+  }
+
+  private destroy(instance: I | null) {
+    if (instance && instance.destroy) {
       instance.destroy();
-    } else if (instance.close) {
+    } else if (instance && instance.close) {
       instance.close();
     }
   }

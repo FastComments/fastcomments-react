@@ -302,6 +302,52 @@ describe('FastCommentsUserActivityFeedWidget', () => {
     expect(state()).toEqual([['b', true]]);
   });
 
+  it('keeps the latest user when the first one arrives last', async () => {
+    install(true);
+    const ref = React.createRef<FastCommentsUserActivityFeedWidget>();
+    await render(<FastCommentsUserActivityFeedWidget ref={ref} tenantId="demo" userId="a"/>);
+    await render(<FastCommentsUserActivityFeedWidget ref={ref} tenantId="demo" userId="b"/>);
+    ready.reverse();
+    await flush();
+    expect(state()).toEqual([['b', true]]);
+    expect(Array.from(host.querySelectorAll('i')).map((node) => node.textContent)).toEqual(['b']);
+    expect(ref.current!.lastWidgetInstance).toBe(alive()[0]);
+  });
+
+  it('applies a change, and reset(), after a load that never finished', async () => {
+    install(true);
+    const ref = React.createRef<FastCommentsUserActivityFeedWidget>();
+    await render(<FastCommentsUserActivityFeedWidget ref={ref} tenantId="demo" userId="a"/>);
+    ready = [];
+    await render(<FastCommentsUserActivityFeedWidget ref={ref} tenantId="demo" userId="b"/>);
+    await flush();
+    expect(state()).toEqual([['b', true]]);
+    await render(<FastCommentsUserActivityFeedWidget ref={ref} tenantId="demo" userId="c"/>);
+    ready = [];
+    await act(async () => ref.current!.reset());
+    await flush();
+    expect(state()).toEqual([['c', true]]);
+  });
+
+  it('updates dark mode in place with an inline sso object that the embed writes to', async () => {
+    win.FastCommentsUserActivity = (element: HTMLElement, config: Config, cb: (error: unknown, instance: FakeInstance) => void) => {
+      (config.sso as Config).tenantId = config.tenantId;
+      const fake = createFake(element, config);
+      const update = fake.update;
+      fake.update = (newConfig) => {
+        (newConfig.sso as Config).tenantId = newConfig.tenantId;
+        return update(newConfig);
+      };
+      cb(null, fake);
+    };
+    for (const isDark of [false, true, false]) {
+      const sso = {userDataJSONBase64: 'a', verificationHash: 'b', timestamp: 1};
+      await render(<FastCommentsUserActivityFeedWidget tenantId="demo" userId="a" hasDarkBackground={isDark} sso={sso}/>);
+      expect(sso).not.toHaveProperty('tenantId');
+    }
+    expect(instances.map((instance) => instance.inPlaceUpdates)).toEqual([2]);
+  });
+
   it('destroys an instance that arrives after unmount', async () => {
     install(true);
     await render(<FastCommentsUserActivityFeedWidget tenantId="demo" userId="a"/>);
@@ -332,6 +378,33 @@ describe('targetRef widgets', () => {
     expect(instances.some((instance) => 'targetRef' in instance.config)).toBe(false);
     await render(null);
     expect(alive()).toEqual([]);
+  });
+
+  it('collab chat applies a change after a load that never finished', async () => {
+    const ready: (() => void)[] = [];
+    win.FastCommentsCollabChat = (element: HTMLElement, config: Config, cb: (error: unknown, instance: FakeInstance) => void) => {
+      ready.push(() => cb(null, createFake(element, config)));
+    };
+    await render(<Page Widget={FastCommentsCollabChatWidget} urlId="a"/>);
+    await render(<Page Widget={FastCommentsCollabChatWidget} urlId="b"/>);
+    expect(ready.length).toBe(2);
+    await act(async () => ready[1]());
+    expect(alive().map((instance) => instance.config.urlId)).toEqual(['b']);
+  });
+
+  it('collab chat stays quiet about a load that failed after unmount', async () => {
+    const onError = vi.spyOn(console, 'error').mockImplementation(() => {
+    });
+    let fail = () => {
+    };
+    win.FastCommentsCollabChat = (_element: HTMLElement, _config: Config, cb: (error: unknown, instance: null) => void) => {
+      fail = () => cb(new Error('the target is gone'), null);
+    };
+    await render(<Page Widget={FastCommentsCollabChatWidget} urlId="a"/>);
+    await render(null);
+    await act(async () => fail());
+    expect(onError).not.toHaveBeenCalled();
+    onError.mockRestore();
   });
 
   it('does not stack a widget that returns no instance when shown again', async () => {
