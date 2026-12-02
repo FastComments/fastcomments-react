@@ -19,6 +19,7 @@ export class FastCommentsCollabChatWidget extends FastCommentsWidgetBase<FastCom
   protected readonly definition = {
     globalName: 'FastCommentsCollabChat',
     scriptName: 'embed-collab-chat',
+    scriptVersion: 2,
     scriptId: 'fastcomments-collab-chat-script',
     idPrefix: 'fastcomments-collab-chat-widget',
     errorMessage: 'Oh no! The comments section could not be loaded.',
